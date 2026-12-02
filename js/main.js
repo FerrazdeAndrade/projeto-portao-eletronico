@@ -1,11 +1,12 @@
-
-           // URL base do backend no Render (ou "" caso rode na mesma origem)
+// URL base do backend no Render (ou "" caso rode na mesma origem)
 const API_URL = "https://projeto-portao-eletronico-1.onrender.com";
 
 let audioContext;
 let intervaloBipe;
 let intervaloLED;
 let intervaloGauge;
+let timeoutEstado;
+let resetando = false;
 
 // Executa automaticamente assim que a página é carregada
 document.addEventListener('DOMContentLoaded', () => {
@@ -117,6 +118,7 @@ function piscarLED(corHex, tempoTotalMs = 3000) {
 
 // FUNÇÃO ACIONADA PELOS BOTÕES DO HTML
 function enviarComando(acao) {
+    if (resetando) return;
     console.log("Comando enviado:", acao);
 
     const portao = document.getElementById('portao');
@@ -126,8 +128,9 @@ function enviarComando(acao) {
     const contadorBD = document.getElementById('contador');
     const ledControle = document.getElementById('ledControle');
 
-    // Limpa qualquer animação anterior do gauge antes de iniciar uma nova
+    // Limpa qualquer animação anterior antes de iniciar uma nova
     clearInterval(intervaloGauge);
+    clearTimeout(timeoutEstado);
 
     // Desativa os botões para evitar cliques duplos durante a animação
     if (btnAbrir) btnAbrir.disabled = true;
@@ -178,7 +181,7 @@ function enviarComando(acao) {
             if (progresso >= 100) clearInterval(intervaloGauge);
         }, 60);
 
-        setTimeout(() => {
+        timeoutEstado = setTimeout(() => {
             if (estadoTexto) estadoTexto.textContent = 'ABERTO';
             if (btnFechar) btnFechar.disabled = false;
         }, 3000);
@@ -205,9 +208,68 @@ function enviarComando(acao) {
             if (progresso <= 0) clearInterval(intervaloGauge);
         }, 60);
 
-        setTimeout(() => {
+        timeoutEstado = setTimeout(() => {
             if (estadoTexto) estadoTexto.textContent = 'FECHADO';
             if (btnAbrir) btnAbrir.disabled = false;
         }, 3000);
     }
+}
+
+// FUNÇÃO PARA RESETAR OS ACIONAMENTOS NO BANCO E RECOMEÇAR
+function resetarAcionamentos() {
+    if (resetando) return;
+    if (!confirm("Tem certeza que deseja zerar os acionamentos e recomeçar?")) {
+        return;
+    }
+
+    resetando = true;
+
+    const contadorBD = document.getElementById('contador');
+    const estadoTexto = document.getElementById('estado');
+    const portao = document.getElementById('portao');
+    const btnAbrir = document.getElementById('btnAbrir');
+    const btnFechar = document.getElementById('btnFechar');
+
+    clearInterval(intervaloGauge);
+    clearInterval(intervaloBipe);
+    clearInterval(intervaloLED);
+    clearTimeout(timeoutEstado);
+
+    if (btnAbrir) btnAbrir.disabled = true;
+    if (btnFechar) btnFechar.disabled = true;
+
+    fetch(`${API_URL}/api/reset`, { method: 'POST' })
+        .then(res => {
+            if (!res.ok) {
+                throw new Error(`Erro HTTP ao resetar: ${res.status}`);
+            }
+            return res.json();
+        })
+        .then(data => {
+            console.log("Resposta do reset:", data);
+            if (data.status === 'sucesso') {
+                if (contadorBD) {
+                    contadorBD.textContent = data.total_acionamentos ?? 0;
+                }
+                if (portao) {
+                    portao.classList.remove('aberto');
+                    portao.classList.add('fechado');
+                }
+                if (estadoTexto) {
+                    estadoTexto.textContent = 'FECHADO';
+                    estadoTexto.style.color = '#e74c3c';
+                }
+                if (btnAbrir) btnAbrir.disabled = false;
+                if (btnFechar) btnFechar.disabled = true;
+                atualizarGauge(0);
+            }
+        })
+        .catch(err => {
+            console.error('Erro ao resetar no servidor:', err);
+            alert('Não foi possível resetar os dados no servidor.');
+            if (btnAbrir) btnAbrir.disabled = false;
+        })
+        .finally(() => {
+            resetando = false;
+        });
 }
