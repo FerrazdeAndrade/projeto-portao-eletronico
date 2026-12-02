@@ -1,6 +1,11 @@
+
+           // URL base do backend no Render (ou "" caso rode na mesma origem)
+const API_URL = "https://projeto-portao-eletronico-1.onrender.com";
+
 let audioContext;
 let intervaloBipe;
 let intervaloLED;
+let intervaloGauge;
 
 // Executa automaticamente assim que a página é carregada
 document.addEventListener('DOMContentLoaded', () => {
@@ -18,22 +23,31 @@ function atualizarGauge(porcentagem) {
 
     // Atualiza a variável CSS usada pelo conic-gradient
     gauge.style.setProperty('--progresso', `${porcentagem}%`);
-    valorGauge.textContent = `${Math.round(porcentagem)}%`;
+    if (valorGauge) {
+        valorGauge.textContent = `${Math.round(porcentagem)}%`;
+    }
 
     // Atualiza o texto descritivo com base na posição
-    if (porcentagem === 0) {
-        textoGauge.textContent = "Fechado";
-    } else if (porcentagem === 100) {
-        textoGauge.textContent = "Aberto";
-    } else {
-        textoGauge.textContent = "Movimentando...";
+    if (textoGauge) {
+        if (porcentagem === 0) {
+            textoGauge.textContent = "Fechado";
+        } else if (porcentagem === 100) {
+            textoGauge.textContent = "Aberto";
+        } else {
+            textoGauge.textContent = "Movimentando...";
+        }
     }
 }
 
 // Procura a contagem de acionamentos no banco de dados via API
 function atualizarStatusBD() {
-    fetch('/api/status')
-        .then(res => res.json())
+    fetch(`${API_URL}/api/status`)
+        .then(res => {
+            if (!res.ok) {
+                throw new Error(`Erro HTTP ao buscar status: ${res.status}`);
+            }
+            return res.json();
+        })
         .then(data => {
             const contador = document.getElementById('contador');
             if (contador && data.total_acionamentos !== undefined) {
@@ -112,9 +126,12 @@ function enviarComando(acao) {
     const contadorBD = document.getElementById('contador');
     const ledControle = document.getElementById('ledControle');
 
+    // Limpa qualquer animação anterior do gauge antes de iniciar uma nova
+    clearInterval(intervaloGauge);
+
     // Desativa os botões para evitar cliques duplos durante a animação
-    btnAbrir.disabled = true;
-    btnFechar.disabled = true;
+    if (btnAbrir) btnAbrir.disabled = true;
+    if (btnFechar) btnFechar.disabled = true;
 
     // Pisca indicador visual do controle remoto
     if (ledControle) {
@@ -123,8 +140,13 @@ function enviarComando(acao) {
     }
 
     // Comunicação POST com a API Flask do Backend
-    fetch(`/api/portao/${acao}`, { method: 'POST' })
-        .then(res => res.json())
+    fetch(`${API_URL}/api/portao/${acao}`, { method: 'POST' })
+        .then(res => {
+            if (!res.ok) {
+                throw new Error(`Erro HTTP ao enviar comando: ${res.status}`);
+            }
+            return res.json();
+        })
         .then(data => {
             console.log("Resposta do servidor:", data);
             if (data.status === 'sucesso' && contadorBD) {
@@ -138,14 +160,18 @@ function enviarComando(acao) {
         iniciarSinalSonoro(3000);
         piscarLED('#2ecc71', 3000);
 
-        portao.classList.remove('fechado');
-        portao.classList.add('aberto');
-        estadoTexto.textContent = 'ABRINDO...';
-        estadoTexto.style.color = '#2ecc71';
+        if (portao) {
+            portao.classList.remove('fechado');
+            portao.classList.add('aberto');
+        }
+        if (estadoTexto) {
+            estadoTexto.textContent = 'ABRINDO...';
+            estadoTexto.style.color = '#2ecc71';
+        }
 
-        // --- ANIMAÇÃO SUAVES DO GAUGE (0% a 100% em 3 segundos) ---
+        // --- ANIMAÇÃO SUAVE DO GAUGE (0% a 100% em 3 segundos) ---
         let progresso = 0;
-        let intervaloGauge = setInterval(() => {
+        intervaloGauge = setInterval(() => {
             progresso += 2; // Incrementa a cada 60ms
             if (progresso > 100) progresso = 100;
             atualizarGauge(progresso);
@@ -153,22 +179,26 @@ function enviarComando(acao) {
         }, 60);
 
         setTimeout(() => {
-            estadoTexto.textContent = 'ABERTO';
-            btnFechar.disabled = false;
+            if (estadoTexto) estadoTexto.textContent = 'ABERTO';
+            if (btnFechar) btnFechar.disabled = false;
         }, 3000);
 
     } else if (acao === 'fechar') {
         iniciarSinalSonoro(3000);
         piscarLED('#e74c3c', 3000);
 
-        portao.classList.remove('aberto');
-        portao.classList.add('fechado');
-        estadoTexto.textContent = 'FECHANDO...';
-        estadoTexto.style.color = '#e74c3c';
+        if (portao) {
+            portao.classList.remove('aberto');
+            portao.classList.add('fechado');
+        }
+        if (estadoTexto) {
+            estadoTexto.textContent = 'FECHANDO...';
+            estadoTexto.style.color = '#e74c3c';
+        }
 
         // --- ANIMAÇÃO SUAVE DO GAUGE (100% a 0% em 3 segundos) ---
         let progresso = 100;
-        let intervaloGauge = setInterval(() => {
+        intervaloGauge = setInterval(() => {
             progresso -= 2; // Decrementa a cada 60ms
             if (progresso < 0) progresso = 0;
             atualizarGauge(progresso);
@@ -176,8 +206,8 @@ function enviarComando(acao) {
         }, 60);
 
         setTimeout(() => {
-            estadoTexto.textContent = 'FECHADO';
-            btnAbrir.disabled = false;
+            if (estadoTexto) estadoTexto.textContent = 'FECHADO';
+            if (btnAbrir) btnAbrir.disabled = false;
         }, 3000);
     }
 }
